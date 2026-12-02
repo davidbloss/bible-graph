@@ -5,6 +5,8 @@
 //
 // Anchors: each topic is <li id="topic-<id>">, where <id> is the id ?topic= takes, so
 // /genesis/#topic-bt_gen_creation and /genesis/?topic=bt_gen_creation name the same topic.
+// The "<Book> Overview" link points at ./ so a ?topic= URL can return to the book page
+// with JavaScript off. book-view.js moves that same node next to the Filters button.
 
 import { refFormatter } from '../../web/lib/text.js';
 import { esc, pageUrl } from './site.mjs';
@@ -61,6 +63,7 @@ export function bookContentHtml(book) {
   return `<div id="book-static" class="book-static">
   <header>
     <p class="crumb"><a href="../">All of scripture</a> &rsaquo; ${esc(name)}</p>
+    <p class="overview-line"><a id="overview-link" class="overview-btn" href="./">${esc(name)} Overview</a></p>
     <h1>${esc(name)}<span class="rp">.</span></h1>
     <p class="intro">${bookIntro(book)}</p>
   </header>

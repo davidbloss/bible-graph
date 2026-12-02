@@ -72,6 +72,17 @@ body{background:var(--bg); color:var(--ink); overflow:hidden;
 @media (max-width:900px){#app{grid-template-columns:260px 1fr}}
 /* The Filters button only exists below 721px; above that the filters are the sidebar. */
 .filters-btn{display:none}
+/* Overview shares the Filters pill. Hidden until a topic is selected ([hidden]). */
+.overview-btn{display:none; text-decoration:none; box-sizing:border-box; color:var(--ink); cursor:pointer}
+@media (min-width:721px){
+  #side > .overview-btn:not([hidden]){
+    display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; padding:0 18px;
+    border-radius:999px; border:1px solid var(--stroke); background:rgba(20,24,38,.7);
+    font:inherit; font-size:13.5px; font-weight:600; margin:0 0 12px;
+    transition:border-color .16s, background .16s;
+  }
+  #side > .overview-btn:not([hidden]):hover{border-color:rgba(217,164,65,.55); background:rgba(30,26,20,.8)}
+}
 @media (max-width:720px){
   #app{grid-template-columns:1fr; grid-template-rows:auto 1fr}
   /* A compact header: Books and Filters buttons, then the crumb and title. The filters open as a
@@ -88,6 +99,14 @@ body{background:var(--bg); color:var(--ink); overflow:hidden;
   }
   .filters-btn:hover,.filters-btn[aria-expanded="true"]{border-color:rgba(217,164,65,.55); background:rgba(30,26,20,.8)}
   .filters-btn .n{color:var(--gold)}
+  /* Flex-shrink the Overview label so Books, Filters and Overview stay on one row at 390. */
+  #side > .overview-btn:not([hidden]){
+    display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:0; flex:1 1 8em; padding:6px 12px;
+    border-radius:999px; border:1px solid var(--stroke); background:rgba(20,24,38,.7); color:var(--ink);
+    font:inherit; font-size:13.5px; font-weight:600; cursor:pointer; text-align:center; line-height:1.15; white-space:normal;
+    transition:border-color .16s, background .16s;
+  }
+  #side > .overview-btn:not([hidden]):hover{border-color:rgba(217,164,65,.55); background:rgba(30,26,20,.8)}
   #side .crumb,#side h1{flex:0 0 100%}
   #side h1{margin-top:0; font-size:30px}
   #side .ctx{display:none}
@@ -143,5 +162,12 @@ body{background:var(--bg); color:var(--ink); overflow:hidden;
 }
 .book-static h1 .rp{color:var(--gold)}
 .book-static .intro{margin-top:12px; font-size:14px; color:#C6CDE0}
+.book-static .overview-line{margin-top:12px}
+.book-static .overview-btn{
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 18px;
+  border-radius:999px; border:1px solid var(--stroke); background:rgba(20,24,38,.7); color:var(--ink);
+  font:inherit; font-size:13.5px; font-weight:600; text-decoration:none;
+}
+.book-static .overview-btn:hover{border-color:rgba(217,164,65,.55); color:var(--gold)}
 .book-static .book-topics h2{margin-top:28px; font-size:11px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--mut)}
 .nojs-note{margin:0 auto; max-width:760px; padding:0 24px 24px; font-size:12px; color:var(--faint)}
