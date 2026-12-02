@@ -96,6 +96,11 @@ function start(D) {
 
   const coreLanes = D.lanes.filter((l) => l.s >= -1);
   const hasPortals = portalIdx.length > 0;
+  // The page ships its own <h1> and topic list as HTML (scripts/lib/book-content.mjs). Take them
+  // out before the sidebar is drawn so they can be reused rather than duplicated.
+  const staticBook = document.getElementById('book-static');
+  const staticH1 = staticBook?.querySelector('h1');
+  const staticTopics = staticBook?.querySelector('#book-topics');
   app.innerHTML = `
     <aside id="side">
       <button type="button" id="filters-toggle" class="filters-btn" aria-expanded="false" aria-controls="filters">Filters<span class="n" id="filters-n"></span></button>
@@ -660,12 +665,37 @@ function start(D) {
     filtersBtn.setAttribute('aria-label', off ? `Filters, ${off} switched off` : 'Filters');
   }
 
+  // The server-rendered <h1> replaces the one drawn above, and the topic list becomes a collapsed
+  // "All topics" section of the sidebar. Links in it select the topic on the map.
+  if (staticH1) side.querySelector('h1').replaceWith(staticH1);
+  if (staticTopics) {
+    const title = staticTopics.querySelector('#book-topics-title');
+    const details = document.createElement('details');
+    details.className = 'topics-all';
+    const summary = document.createElement('summary');
+    summary.textContent = `${title.textContent} \u00b7 ${nf(D.counts.topics)}`;
+    title.remove();
+    details.append(summary, staticTopics);
+    side.querySelector('#filters .ctx').after(details);
+    staticTopics.addEventListener('click', (e) => {
+      const a = e.target.closest('a.topic-name');
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+      const i = N.findIndex((n) => !n.p && n.id === a.closest('li').id.slice('topic-'.length));
+      if (i < 0) return;
+      e.preventDefault();
+      setFilters(false);
+      select(i);
+    });
+  }
+
   // ---------------------------------------------------------------- start
 
   setTargets();
   fit();
   refresh();
-  const want = new URLSearchParams(location.search).get('topic');
+  // ?topic=<id> and #topic-<id> name the same topic; the second is the anchor in the static list.
+  const hashTopic = location.hash.startsWith('#topic-') ? decodeURIComponent(location.hash.slice('#topic-'.length)) : null;
+  const want = new URLSearchParams(location.search).get('topic') ?? hashTopic;
   const wanted = want ? N.findIndex((n) => n.id === want) : -1;
   if (wanted >= 0) select(wanted);
 
