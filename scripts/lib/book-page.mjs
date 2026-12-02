@@ -1,11 +1,14 @@
 // The HTML shell for a book page. Everything interactive lives in web/lib/book-view.js; this only
 // carries the title and description and points at the shared assets, so a book page is a few
-// lines of generated markup rather than a copy of the viewer.
+// lines of generated markup rather than a copy of the viewer. The Books button and the link list
+// are the same markup the home page uses, generated from LIVE_BOOKS.
+
+import { booksButtonHtml, booksMenuHtml } from './books-nav.mjs';
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function bookPage(book) {
-  const { name } = book.book;
+  const { name, slug } = book.book;
   const { topics, portals, outbound } = book.counts;
   const desc = outbound
     ? `${topics} topics in ${name}, and the ${outbound} cross-references that tie them to the rest of scripture. Built from the King James text.`
@@ -19,8 +22,12 @@ export function bookPage(book) {
 <title>${esc(name)} &middot; bible-taxonomy</title>
 <link rel="stylesheet" href="../lib/ui.css">
 <link rel="stylesheet" href="../lib/book-view.css">
+<link rel="stylesheet" href="../lib/books-menu.css">
+<script src="../lib/books-menu.js" defer></script>
 </head>
 <body>
+${booksButtonHtml()}
+${booksMenuHtml({ prefix: '../', currentSlug: slug })}
 <div id="app" data-portals="${portals}">
   <noscript>This map needs JavaScript.</noscript>
 </div>

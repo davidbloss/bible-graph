@@ -1,0 +1,88 @@
+/* Books menu. Shared by the home page and every book page.
+   Colours and the pill shape follow the .btn / .chip rules in the explorer. */
+
+.books-btn{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-height:44px; min-width:44px; padding:0 18px; border-radius:999px;
+  border:1px solid var(--stroke); background:rgba(20,24,38,.7); color:var(--ink);
+  font:inherit; font-size:13.5px; font-weight:600; cursor:pointer;
+  transition:border-color .16s, background .16s;
+}
+.books-btn:hover,
+.books-btn[aria-expanded="true"]{border-color:rgba(217,164,65,.55); background:rgba(30,26,20,.8)}
+
+#wrap > .books-btn{position:absolute; z-index:8; top:16px; right:34px}
+body > .books-btn{position:fixed; z-index:8; top:14px; left:16px}
+#side > .books-btn{
+  position:sticky; top:0; z-index:2; margin:0 0 12px;
+  background:rgba(14,17,28,.94);
+}
+
+.books-menu:not([hidden]){
+  position:fixed; inset:0; z-index:40;
+  background:rgba(8,10,16,.55);
+}
+.books-menu-panel{
+  background:var(--panel); border:1px solid var(--stroke); border-radius:20px;
+  color:var(--ink);
+  backdrop-filter:blur(13px); -webkit-backdrop-filter:blur(13px);
+  scrollbar-width:thin; scrollbar-color:rgba(130,145,190,.3) transparent;
+}
+.books-menu:not([hidden]) .books-menu-panel{
+  position:absolute; top:26px; right:26px;
+  width:min(440px, calc(100vw - 52px));
+  max-height:calc(100vh - 52px); max-height:calc(100dvh - 52px);
+  overflow:auto; overscroll-behavior:contain;
+}
+.books-menu-bar{
+  position:sticky; top:0; z-index:1;
+  display:flex; align-items:center; gap:10px;
+  padding:14px 12px 12px 16px;
+  background:#0e111c;
+  border-radius:20px 20px 0 0;
+}
+.books-menu-bar h2{
+  flex:1; margin:0;
+  font-family:ui-serif,Georgia,"Times New Roman",serif; font-weight:500;
+  font-size:28px; line-height:1.1; letter-spacing:-.022em; color:#fff;
+}
+.books-menu-close{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-height:44px; min-width:44px; padding:0 16px; border-radius:999px;
+  border:1px solid var(--stroke); background:rgba(255,255,255,.04); color:var(--mut);
+  font:inherit; font-size:13.5px; font-weight:600; cursor:pointer;
+}
+.books-menu-close:hover{color:var(--ink); border-color:rgba(217,164,65,.45)}
+
+.books-menu section{padding:14px 16px 4px}
+.books-menu section + section{padding-top:6px}
+.books-menu section:last-child{padding-bottom:18px}
+.books-menu h3{
+  margin:0 0 8px; font-size:11px; font-weight:500; letter-spacing:.14em;
+  text-transform:uppercase; color:var(--faint);
+}
+.books-menu ul{list-style:none; display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0}
+.books-menu li{display:flex}
+.books-menu a,
+.books-menu a:visited{
+  display:inline-flex; align-items:center; min-height:44px; padding:0 14px;
+  border-radius:999px; border:1px solid var(--stroke); background:rgba(255,255,255,.03);
+  color:var(--ink); text-decoration:none; font-size:13.5px; font-weight:600; white-space:nowrap;
+  transition:border-color .16s, background .16s;
+}
+.books-menu a:hover{border-color:rgba(217,164,65,.55); background:rgba(30,26,20,.8)}
+.books-menu a[aria-current="page"],
+.books-menu a[aria-current="page"]:visited{
+  border-color:rgba(217,164,65,.55); background:rgba(217,164,65,.16); color:var(--gold);
+}
+
+@media (max-width:720px){
+  #wrap > .books-btn{top:12px; right:12px}
+  .books-menu:not([hidden]){background:#0c0e16}
+  .books-menu:not([hidden]) .books-menu-panel{
+    top:0; right:0; bottom:0; left:0; width:auto; max-height:none;
+    border:0; border-radius:0; background:#0c0e16;
+    padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom);
+  }
+  .books-menu-bar{border-radius:0}
+}

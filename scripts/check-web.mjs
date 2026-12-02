@@ -9,8 +9,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BOOKS, bookOf } from './lib/graph-layout.mjs';
+import { BOOKS, bookOf, testamentOf } from './lib/graph-layout.mjs';
 import { LIVE_BOOKS, slugOf } from './lib/books.mjs';
+import { booksButtonHtml, booksMenuHtml, withBooksMenu } from './lib/books-nav.mjs';
 import { SECTIONS } from './lib/book-sections.mjs';
 import { buildBookPayload } from './lib/book-payload.mjs';
 import { buildPayload } from './lib/graph-payload.mjs';
@@ -101,6 +102,34 @@ for (const code of LIVE_BOOKS) {
     assert.equal(readFileSync(join(root, 'web', slug, 'index.html'), 'utf8'), bookPage(book), 'index.html is stale');
   });
 }
+
+check('home page books menu lists every live book', () => {
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  assert.equal(withBooksMenu(html), html, 'web/index.html books menu is stale: run npm run build:web');
+  assert.ok(html.includes(booksButtonHtml()), 'home page is missing the Books button');
+  const nav = booksMenuHtml({ prefix: '' });
+  assert.equal((nav.match(/<a href="/g) || []).length, LIVE_BOOKS.length);
+  const ot = nav.indexOf('>Old Testament<');
+  const nt = nav.indexOf('>New Testament<');
+  assert.ok(ot !== -1 && nt !== -1 && ot < nt, 'testaments are missing or out of order');
+  for (const code of LIVE_BOOKS) {
+    const href = `href="${slugOf(code)}/"`;
+    const at = nav.indexOf(href);
+    assert.ok(at !== -1, href);
+    const group = nav.indexOf('>New Testament<');
+    assert.ok(testamentOf(code) === 'OT' ? at < group : at > group, `${href} is in the wrong testament`);
+  }
+  assert.equal((nav.match(/aria-current/g) || []).length, 0, 'the home page menu marks a current book');
+});
+
+check('a book page menu marks that book and links to the others', () => {
+  const html = bookPage(buildBookPayload('GEN', data));
+  assert.equal((html.match(/<a href="/g) || []).length, LIVE_BOOKS.length);
+  assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
+  assert.ok(html.includes('href="../genesis/" aria-current="page">Genesis</a>'));
+  assert.ok(html.includes('href="../revelation/">Revelation</a>'));
+  assert.ok(html.includes('Old Testament') && html.includes('New Testament'));
+});
 
 check('whole-canon payload carries a slug and live flag for every book', () => {
   const p = buildPayload(data);
