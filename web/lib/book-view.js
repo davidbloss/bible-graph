@@ -98,8 +98,10 @@ function start(D) {
   const hasPortals = portalIdx.length > 0;
   app.innerHTML = `
     <aside id="side">
+      <button type="button" id="filters-toggle" class="filters-btn" aria-expanded="false" aria-controls="filters">Filters<span class="n" id="filters-n"></span></button>
       <div class="crumb"><a href="../">All of scripture</a> &rsaquo; ${esc(D.book.name)}</div>
       <h1>${esc(D.book.name)}<span class="rp">.</span></h1>
+      <div id="filters">
       <p class="counts"><b>${nf(D.counts.topics)}</b> topics, <b>${nf(D.edges.filter(([a, b]) => !N[a].p && !N[b].p).length)}</b> prerequisite links and ${D.counts.outbound ? `<b>${nf(D.counts.outbound)}</b> cross-references to <b>${nf(D.counts.portals)}</b> topics in other books` : hasPortals ? `prerequisite links to <b>${nf(D.counts.portals)}</b> topics in other books` : 'no cross-references to other books yet'}. <b style="color:var(--ink)">Tap a topic</b> to trace what it rests on and where it leads.</p>
       <p class="ctx"><b style="color:var(--mut)">Drag</b> to pan, <b style="color:var(--mut)">scroll</b> to move, <b style="color:var(--mut)">pinch</b> or <b style="color:var(--mut)">+/&minus;</b> to zoom. Passage text is the King James. <b>A v0 draft: no part of it has been human-reviewed.</b></p>
 
@@ -121,10 +123,11 @@ function start(D) {
         <div class="chips" id="kindChips"></div></div>
       ${hasPortals ? `<div class="group"><div class="lg-title">Other books</div>
         <div class="chips" id="testChips"></div></div>` : ''}
+      </div>
     </aside>
     <main id="stage">
       <svg id="map" role="group" aria-label="${esc(D.book.name)} topic map"></svg>
-      <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button><button id="zfit" aria-label="Fit to width">&#x2922;</button></div>
+      <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button><button id="zfit" aria-label="Fit to width" title="Fit to width">&#x2922;</button></div>
       <div id="tip" role="tooltip"><div class="tmeta"><span class="sw"></span><span class="ts"></span></div><div class="ttl"></div><div class="tq"></div></div>
       <aside id="card" role="dialog" aria-label="Topic detail">
         <div class="cbar"><button class="back" disabled>Back</button><span class="sp"></span><button class="close">Close</button></div>
@@ -186,13 +189,16 @@ function start(D) {
     c.textContent = `${nf(l.n)} ${l.n === 1 ? 'topic' : 'topics'}`;
   }
 
+  const headHits = [];
   const perBookCount = new Map();
   for (const i of portalIdx) perBookCount.set(N[i].bk, (perBookCount.get(N[i].bk) ?? 0) + 1);
   for (const h of D.portalHeaders) {
     const g = el('g', { class: 'bkhead' }, nodeLayer);
     const holder = el('a', { href: h.live ? `../${h.slug}/` : '../' }, g);
+    const hit = el('rect', { class: 'hit', width: 0, height: 0 }, holder);
     const t = el('text', { x: h.x, y: h.y + 4 }, holder);
     t.textContent = `${h.name} · ${perBookCount.get(h.code)}`;
+    headHits.push([hit, t]);
   }
 
   // Curves leave the prerequisite downward and arrive from above, so a link between bands reads as
@@ -223,9 +229,12 @@ function start(D) {
 
   let panMoved = false;
 
+  // Tap targets: a topic's hit area is the 188 x 46 cell it sits in on touch screens, which is at
+  // least 44px tall at the readable scale. On a fine pointer it stays 34 tall, as before.
+  const hitEls = [];
   const nodeEls = N.map((n, i) => {
     const g = el('g', { class: 'node', tabindex: 0, role: 'button', transform: `translate(${n.x},${n.y})`, 'aria-label': `${n.t}${n.p ? `, ${bookName(n.bk)}` : ''}` }, nodeLayer);
-    el('rect', { class: 'hit', x: -12, y: -17, width: D.cell.w - 6, height: 34 }, g);
+    hitEls.push(el('rect', { class: 'hit', x: -12, y: -17, width: D.cell.w - 6, height: 34 }, g));
     el('circle', { class: 'rim', r: n.p ? 6.5 : 8 }, g);
     el('circle', { class: 'ring', r: n.p ? 8 : 10 }, g);
     el('circle', { class: 'dot', r: n.p ? 4.5 : 6 }, g);
@@ -285,6 +294,7 @@ function start(D) {
       for (const k of lit.rels) edgeLayer.appendChild(relEls[k]);
     }
 
+    countOff();
     document.getElementById('covKey').innerHTML = state.colorBy === 'covenant'
       ? D.groups.filter((_, gi) => coreIdx.some((i) => N[i].g === gi))
         .map((g) => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:10px"><span style="width:8px;height:8px;border-radius:50%;background:${g.color}"></span>${esc(g.label)}</span>`).join('')
@@ -503,10 +513,20 @@ function start(D) {
   const applyView = () => world.setAttribute('transform', `translate(${view.tx},${view.ty}) scale(${view.k})`);
   const K_MIN = 0.3, K_MAX = 3;
 
+  // On a phone or tablet the map is wider than the screen and is panned, rather than shrunk until
+  // the 11.5px topic labels are about 3px. K_READ puts them at 12px. Mouse and trackpad screens
+  // keep fit-to-width.
+  const touchScreen = matchMedia('(max-width:720px), (pointer:coarse)');
+  const K_READ = 1.05;
   function fit() {
     const r = stage.getBoundingClientRect();
-    view.k = Math.min(1.1, Math.max(K_MIN, r.width / D.width));
-    view.tx = (r.width - D.width * view.k) / 2;
+    if (touchScreen.matches) {
+      view.k = K_READ;
+      view.tx = 0;
+    } else {
+      view.k = Math.min(1.1, Math.max(K_MIN, r.width / D.width));
+      view.tx = (r.width - D.width * view.k) / 2;
+    }
     view.ty = 0;
     touchedView = false;
     applyView();
@@ -523,14 +543,17 @@ function start(D) {
   // Brings a node into the part of the stage the card does not cover, only when it is outside it.
   function reveal(i) {
     const r = stage.getBoundingClientRect();
-    const cardW = window.innerWidth > 720 ? Math.min(390, r.width * 0.38) + 20 : 0;
+    const sheet = window.innerWidth <= 720;
+    const cardW = sheet ? 0 : Math.min(390, r.width * 0.38) + 20;
+    // Below 721px the card is a sheet over the bottom of the map.
+    const cardH = sheet ? Math.min(card.offsetHeight, r.height - 2 * 70) : 0;
     const sx = N[i].x * view.k + view.tx, sy = N[i].y * view.k + view.ty;
     const pad = 70;
     let dx = 0, dy = 0;
     if (sx < pad) dx = pad - sx;
     else if (sx > r.width - cardW - pad) dx = r.width - cardW - pad - sx;
     if (sy < pad) dy = pad - sy;
-    else if (sy > r.height - pad) dy = r.height - pad - sy;
+    else if (sy > r.height - cardH - pad) dy = r.height - cardH - pad - sy;
     if (dx || dy) { view.tx += dx; view.ty += dy; touchedView = true; applyView(); }
   }
 
@@ -589,11 +612,57 @@ function start(D) {
   document.getElementById('zin').addEventListener('click', () => zoomAt(1.25, ...mid()));
   document.getElementById('zout').addEventListener('click', () => zoomAt(0.8, ...mid()));
   document.getElementById('zfit').addEventListener('click', fit);
+  // Sets the hit rectangles for the current pointer type.
+  function setTargets() {
+    const touch = touchScreen.matches;
+    for (const r of hitEls) { r.setAttribute('y', touch ? -D.cell.h / 2 : -17); r.setAttribute('height', touch ? D.cell.h : 34); }
+    for (const [r, t] of headHits) {
+      if (!touch) { r.setAttribute('width', 0); r.setAttribute('height', 0); continue; }
+      const b = t.getBBox();
+      r.setAttribute('x', b.x - 8); r.setAttribute('width', b.width + 16);
+      r.setAttribute('y', b.y + b.height / 2 - D.cell.h / 2); r.setAttribute('height', D.cell.h);
+    }
+  }
   addEventListener('resize', () => { if (!touchedView) fit(); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.selected >= 0) clearSelection(); });
+  // Where the map is panned rather than fitted, the same button puts it back at the start.
+  const zfit = document.getElementById('zfit');
+  const labelFit = () => {
+    const label = touchScreen.matches ? 'Reset view' : 'Fit to width';
+    zfit.setAttribute('aria-label', label);
+    zfit.title = label;
+  };
+  labelFit();
+  touchScreen.addEventListener('change', () => { labelFit(); setTargets(); if (!touchedView) fit(); });
+
+  // Below 721px the filters sit behind a button, so the map gets the screen.
+  const side = document.getElementById('side');
+  const filtersBtn = document.getElementById('filters-toggle');
+  const filtersN = document.getElementById('filters-n');
+  const setFilters = (open, { focusBtn = false } = {}) => {
+    side.classList.toggle('filters-open', open);
+    filtersBtn.setAttribute('aria-expanded', String(open));
+    if (!open && focusBtn) filtersBtn.focus();
+  };
+  filtersBtn.addEventListener('click', () => setFilters(filtersBtn.getAttribute('aria-expanded') !== 'true'));
+  // A press on the map, or anywhere outside the sidebar, closes the panel and still pans or taps.
+  document.addEventListener('pointerdown', (e) => {
+    if (side.classList.contains('filters-open') && !side.contains(e.target)) setFilters(false);
+  }, true);
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (side.classList.contains('filters-open')) { setFilters(false, { focusBtn: true }); return; }
+    if (state.selected >= 0) clearSelection();
+  });
+  // The button says how many filters are switched off, since the chips are out of sight.
+  function countOff() {
+    const off = document.querySelectorAll('#filters .chip[aria-pressed="false"]').length;
+    filtersN.textContent = off ? ` (${off})` : '';
+    filtersBtn.setAttribute('aria-label', off ? `Filters, ${off} switched off` : 'Filters');
+  }
 
   // ---------------------------------------------------------------- start
 
+  setTargets();
   fit();
   refresh();
   const want = new URLSearchParams(location.search).get('topic');
