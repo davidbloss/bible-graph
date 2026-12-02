@@ -14,7 +14,8 @@ A learning path and knowledge graph for teaching and learning the Bible, modelle
 | Topics: **all 66 books** | 1,772 topics (66 book overviews), 1,811 prerequisite edges, 601 typed relations, 6 covenants. Every KJV verse (31,102 of 31,102) is covered by at least one topic. Drafted by parallel agents from the KJV text, **not yet human-reviewed** |
 | Teachers, works, citations | Structure ready, **empty** until entries are verified |
 | Sermons / confessions / catechisms | Directories ready, awaiting your uploads |
-| Licences, UK RE alignment | Not yet decided / not started |
+| Licence | Code MIT, data CC BY-SA 4.0 (see [Licence](#licence)) |
+| UK RE alignment | Not started |
 
 Age ranges (`ageRangeStart`/`ageRangeEnd`), `hard`/`soft` strengths and `cv_*` covenant tags are editorial proposals for review, not authoritative. The covenant tags follow the published framework described below, but the mapping onto individual topics has not been human-reviewed.
 
@@ -150,3 +151,11 @@ A reference is `{book, chapter, verseStart, verseEnd}` within one chapter; multi
 6. Each topic needs: exact `primaryPassages`, `evidence` (what a learner can do) and an `assessmentPrompt` using `{{name}}` as the child-name placeholder (as in os-taxonomy; substitute or strip before display).
 
 See `PROVENANCE.md` for sources and licensing.
+
+## Licence
+
+Code is licensed under the MIT License (see [`LICENSE`](LICENSE)).
+
+The graph data — `data/` and the generated graph JSON, topics, links, and citations — is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+KJV text from Project Gutenberg eBook #10 is public domain in the US.

@@ -6,12 +6,14 @@
 // plus data/kjv.json vendored at dist/data/kjv.json. The pages fetch verse
 // text from data/kjv.json next to the site root first and fall back to the
 // repo-root relative path, so both `dist/` (Pages) and `web/` (local dev at
-// /web/) keep working.
+// /web/) keep working. robots.txt, sitemap.xml and 404.html are written here
+// after the copy so they are not committed under web/.
 //
 // dist/ stays gitignored. Nothing here edits web/ or data/.
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { notFoundPage, robotsTxt, sitemapXml } from './lib/site.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const webDir = join(root, 'web');
@@ -33,5 +35,8 @@ cpSync(webDir, distDir, { recursive: true });
 mkdirSync(join(distDir, 'data'), { recursive: true });
 cpSync(kjvSrc, join(distDir, 'data', 'kjv.json'));
 writeFileSync(join(distDir, '.nojekyll'), '');
+writeFileSync(join(distDir, 'robots.txt'), robotsTxt());
+writeFileSync(join(distDir, 'sitemap.xml'), sitemapXml());
+writeFileSync(join(distDir, '404.html'), notFoundPage());
 
-console.log('dist/ assembled from web/ + data/kjv.json');
+console.log('dist/ assembled from web/ + data/kjv.json, plus robots.txt, sitemap.xml and 404.html');

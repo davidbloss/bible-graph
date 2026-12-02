@@ -3,8 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="The open map of scripture: 1,772 topics from all 66 books, wired by prerequisite and by quotation. Built from the King James text. Open source.">
-<title>Every story in the Bible</title>
+<meta name="description" content="The open map of scripture, wired by what comes first and what quotes what. Passage text is the King James, from Project Gutenberg eBook #10.">
+<title>Every story in the Bible | bible-taxonomy</title>
+<link rel="canonical" href="https://davidbloss.github.io/bible-graph/">
+<meta property="og:title" content="Every story in the Bible | bible-taxonomy">
+<meta property="og:description" content="The open map of scripture, wired by what comes first and what quotes what. Passage text is the King James, from Project Gutenberg eBook #10.">
+<meta property="og:url" content="https://davidbloss.github.io/bible-graph/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="bible-taxonomy">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Every story in the Bible","url":"https://davidbloss.github.io/bible-graph/","description":"The open map of scripture, wired by what comes first and what quotes what. Passage text is the King James, from Project Gutenberg eBook #10."}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Dataset","name":"bible-taxonomy","description":"The open map of scripture, wired by what comes first and what quotes what. Passage text is the King James, from Project Gutenberg eBook #10.","url":"https://davidbloss.github.io/bible-graph/","license":"https://creativecommons.org/licenses/by-sa/4.0/","creator":{"@type":"Person","name":"David Bloss"}}</script>
 <!-- Inline so the page ships as a single file plus one JSON payload, with no favicon 404. -->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='7' r='3' fill='%237FB77E'/%3E%3Ccircle cx='9' cy='17' r='2.6' fill='%23D9A441'/%3E%3Ccircle cx='23' cy='17' r='2.6' fill='%23C05746'/%3E%3Ccircle cx='16' cy='27' r='3.4' fill='%23E8C15A'/%3E%3Cpath d='M16 7 9 17M16 7l7 10M9 17h14M9 17l7 10M23 17l-7 10' stroke='%23566' stroke-width='1.4' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="lib/ui.css">
@@ -41,6 +50,7 @@ h1 .rp{color:var(--gold)}
 }
 .btn:hover{border-color:rgba(217,164,65,.55); background:rgba(30,26,20,.8)}
 .lic{font-size:12px; color:var(--faint)}
+.lic a{color:var(--mut)}
 
 #legend{
   position:absolute; left:34px; bottom:30px; z-index:6; max-width:min(430px,44vw);
@@ -104,7 +114,7 @@ h1 .rp{color:var(--gold)}
     <p class="ctx">Every KJV verse is inside at least one topic. Passage text is the King James, from Project Gutenberg eBook&nbsp;#10. <b style="color:var(--gold)">This graph is a v0 draft and no part of it has been human-reviewed.</b></p>
     <div id="ctas">
       <!-- Modelled on Marble's curriculum graph: https://github.com/withmarbleapp/os-taxonomy -->
-      <span class="lic">Licence not yet decided</span>
+      <span class="lic"><a href="https://github.com/davidbloss/bible-graph/blob/main/LICENSE">Code MIT</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">data CC BY-SA 4.0</a></span>
     </div>
   </header>
 
