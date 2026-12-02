@@ -101,6 +101,8 @@ function start(D) {
   const staticBook = document.getElementById('book-static');
   const staticH1 = staticBook?.querySelector('h1');
   const staticTopics = staticBook?.querySelector('#book-topics');
+  // Held across the innerHTML rebuild, then placed to the right of Filters.
+  const staticOverview = staticBook?.querySelector('#overview-link');
   app.innerHTML = `
     <aside id="side">
       <button type="button" id="filters-toggle" class="filters-btn" aria-expanded="false" aria-controls="filters">Filters<span class="n" id="filters-n"></span></button>
@@ -465,6 +467,7 @@ function start(D) {
     refresh();
     if (urlMode === undefined) urlMode = i >= 0 ? 'push' : 'replace';
     setTopicUrl(i >= 0 ? N[i].id : null, urlMode);
+    syncOverview();
   }
   // Colour still writes ?color= with replaceState, so it does not push a topic history entry.
   function setParam(key, value) {
@@ -663,6 +666,39 @@ function start(D) {
   const side = document.getElementById('side');
   const filtersBtn = document.getElementById('filters-toggle');
   const filtersN = document.getElementById('filters-n');
+  // "<Book> Overview" sits immediately to the right of Filters. It is a real
+  // <a href="./"> (from the static page) so it works with JavaScript off; with
+  // it on, the click clears ?topic, closes the card, fits the map, and
+  // pushState's the clean URL so Back restores the topic. Shown only while a
+  // topic is selected, so the phone header stays a compact one-row cluster.
+  const overviewLink = staticOverview ?? document.createElement('a');
+  if (!staticOverview) {
+    overviewLink.id = 'overview-link';
+    overviewLink.className = 'overview-btn';
+    overviewLink.href = './';
+    overviewLink.textContent = `${D.book.name} Overview`;
+  }
+  overviewLink.hidden = true;
+  filtersBtn.after(overviewLink);
+  function syncOverview() {
+    overviewLink.hidden = state.selected < 0;
+  }
+  overviewLink.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+    e.preventDefault();
+    state.hist = [];
+    select(-1, { history: 'push' });
+    fit();
+    // A pointer click can just blur the now-hidden link. Keyboard activation
+    // (click.detail === 0) moves focus to the map so it is not left hidden.
+    if (e.detail === 0) {
+      const map = document.getElementById('map');
+      if (map && !map.hasAttribute('tabindex')) map.setAttribute('tabindex', '-1');
+      map.focus();
+    } else {
+      overviewLink.blur();
+    }
+  });
   const setFilters = (open, { focusBtn = false } = {}) => {
     side.classList.toggle('filters-open', open);
     filtersBtn.setAttribute('aria-expanded', String(open));
