@@ -113,3 +113,8 @@ body{
   font-size:12.5px; font-weight:600;
 }
 .openmap:hover{background:rgba(217,164,65,.16)}
+
+@media (max-width:720px),(pointer:coarse){
+  .chip,.cbar button,.row{min-height:44px}
+  .cbar button{min-width:44px}
+}
