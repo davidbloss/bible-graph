@@ -1,4 +1,4 @@
-# bible-taxonomy
+# bible-graph
 
 A learning path and knowledge graph for teaching and learning the Bible, modelled on [`os-taxonomy`](../os-taxonomy) (Marble's UK-standards skill graph). Learners move from simple Bible stories to doctrine, following prerequisite links, and see how every story fits into covenant history.
 

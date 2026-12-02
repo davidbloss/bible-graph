@@ -5,7 +5,7 @@
 import { LIVE_BOOKS, slugOf } from './books.mjs';
 import { booksButtonHtml, booksMenuHtml } from './books-nav.mjs';
 
-export const SITE_NAME = 'bible-taxonomy';
+export const SITE_NAME = 'bible-graph';
 export const SITE_ORIGIN = 'https://davidbloss.github.io/bible-graph';
 export const SITE_URL = `${SITE_ORIGIN}/`;
 export const CREATOR_NAME = 'David Bloss';
@@ -133,7 +133,7 @@ h1 .rp{color:var(--gold)}
 <script src="${asset('lib/books-menu.js')}" defer></script>
 </head>
 <body>
-  <header class="logo">bible-taxonomy<span class="sub">Genesis to Revelation</span></header>
+  <header class="logo">${SITE_NAME}<span class="sub">Genesis to Revelation</span></header>
   <main>
   <h1>Page not found<span class="rp">.</span></h1>
   <p class="kicker">That address is not a page on this site.</p>
