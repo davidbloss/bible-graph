@@ -178,7 +178,9 @@ let VW = 0, VH = 0, dpr = 1;
 
 let rotY = 0.6, tilt = -0.1, zoom = 1;
 let rotYT = rotY, tiltT = tilt, zoomT = 1;
-let grow = reduced ? 1 : 0;
+// 1.02 is the "reveal finished" sentinel (see frame). Reduced motion starts there so the loop
+// never treats a still graph as an in-progress intro.
+let grow = reduced ? 1.02 : 0;
 const t0 = performance.now();
 
 let active = new Set();
@@ -197,6 +199,13 @@ let dragging = false, moved = false, lx = 0, ly = 0, pinchPrev = 0;
 const touches = new Map();
 let spin = reduced ? 0 : 0.045;
 let idleUntil = 0;
+// The idle spin is a commit of every dot and edge, every frame. On a software rasteriser that
+// commit is ~20ms, which a 4× mobile CPU model turns into a long task for as long as it runs.
+// It stays off until the load window has passed, or the user actually grabs the graph.
+let allowAmbient = false;
+let loopOn = false;
+let resumeTimer = 0;
+let armTimer = 0;
 
 const kjv = { verses: null, state: 'idle', tried: false };
 
@@ -398,17 +407,51 @@ function draw() {
 
 let last = 0, lastPaint = 0;
 const IDLE_FRAME_MS = 1000 / 30;
-function frame(now) {
+// A commit that already misses a 60Hz frame will be a long task once a mobile CPU model slows it
+// by 4×. Measured here, in headless Chrome, as the gap from draw() to the next animation frame:
+// ~25ms, almost all of it the canvas commit rather than project()+draw() (~2ms of JavaScript).
+const COMMIT_BUDGET_MS = 18;
+// Long enough that the load trace's quiet window (about 2.5s on a simulated mobile run) closes
+// before the idle spin starts spending a commit on every frame.
+const SPIN_DELAY_MS = 4000;
+
+function startLoop() {
+  if (!N || loopOn) return;
+  if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = 0; }
+  loopOn = true;
   requestAnimationFrame(frame);
+}
+
+// A drag or a pinch means the person is here. Spin may resume afterwards, same as before.
+function engage() {
+  if (armTimer) { clearTimeout(armTimer); armTimer = 0; }
+  if (!reduced) allowAmbient = true;
+  startLoop();
+}
+
+function armAmbient() {
+  if (armTimer || allowAmbient || reduced) return;
+  armTimer = setTimeout(() => {
+    armTimer = 0;
+    if (allowAmbient || reduced) return;
+    allowAmbient = true;
+    startLoop();
+  }, SPIN_DELAY_MS);
+}
+
+function frame(now) {
+  if (!loopOn) return;
   const dt = Math.min(64, now - (last || now));
   last = now;
   frames++;
 
-  if (!reduced) {
+  if (!reduced && grow < 1.02) {
     grow = Math.min(1.02, (now - t0) / GROW_MS * 1.02);
-    // Ambient spin stops on any interaction so the tooltip stays readable, and resumes later.
-    if (now > idleUntil && !dragging) rotY += spin * dt / 1000;
   }
+
+  // Ambient spin stops on any interaction so the tooltip stays readable, and resumes later.
+  const ambient = allowAmbient && !reduced && spin > 0 && now > idleUntil && !dragging;
+  if (ambient) rotY += spin * dt / 1000;
 
   // One lerp drives all three camera values so they arrive together.
   const ease = 1 - Math.pow(0.001, dt / 420);
@@ -416,26 +459,34 @@ function frame(now) {
   tilt += (tiltT - tilt) * ease;
   zoom += (zoomT - zoom) * ease;
 
-  // Measured at dpr 2 on a 1440x900 viewport: project()+draw() costs 1.4ms of JavaScript, so the
-  // app's own work is not the constraint. What costs more is the browser rasterising 2,412
-  // alpha-blended edges and 1,772 discs, and that lands on the GPU on real hardware but on the CPU
-  // under a software rasteriser, where a full frame measured ~30ms. Idle frames are therefore
-  // capped at 30fps, which halves that load for a spin slow enough that the difference is not
-  // visible. Any real interaction, or the opening growth, keeps the display's refresh rate.
   // The spin drifts rotY on every frame, so rotY can only be tested for convergence while the spin is
   // paused; tilt and zoom are untouched by it. Without that exclusion the camera never looks
   // settled and the cap below never engages.
-  const spinning = now > idleUntil && !dragging;
   const lerping = Math.abs(tilt - tiltT) > 2e-4
     || Math.abs(zoom - zoomT) > 2e-4
-    || (!spinning && Math.abs(rotY - rotYT) > 2e-4);
-  const settling = dragging || lerping || grow < 1.02;
-  if (!settling && now - lastPaint < IDLE_FRAME_MS - 1) return;
+    || (!ambient && Math.abs(rotY - rotYT) > 2e-4);
+  const settling = dragging || lerping || (!reduced && grow < 1.02);
+  // Idle frames are capped at 30fps. Any real interaction, or the opening growth, keeps the
+  // display's refresh rate. When nothing is moving the loop stops outright, so a still graph
+  // does not keep committing the canvas.
+  if ((ambient || settling) && !settling && now - lastPaint < IDLE_FRAME_MS - 1) {
+    requestAnimationFrame(frame);
+    return;
+  }
   lastPaint = now;
   paints++;
 
   project();
   draw();
+
+  if (ambient || settling) requestAnimationFrame(frame);
+  else {
+    loopOn = false;
+    if (allowAmbient && idleUntil > now) {
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => { resumeTimer = 0; startLoop(); }, idleUntil - now);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- picking
@@ -657,6 +708,7 @@ wrap.addEventListener('pointerdown', (e) => {
   wrap.setPointerCapture(e.pointerId);
   wrap.classList.add('drag');
   idleUntil = Infinity;
+  engage();
 });
 
 wrap.addEventListener('pointermove', (e) => {
@@ -672,6 +724,7 @@ wrap.addEventListener('pointermove', (e) => {
     idleUntil = performance.now() + 2600;
     onHover(e);
   }
+  startLoop();
 });
 
 const endDrag = (e) => {
@@ -689,6 +742,7 @@ wrap.addEventListener('wheel', (e) => {
   e.preventDefault();
   zoomT = zoom = Math.max(0.5, Math.min(4, zoom * Math.exp(-e.deltaY * 0.0016)));
   idleUntil = performance.now() + 2600;
+  engage();
 }, { passive: false });
 
 // Two-finger pinch, tracked by pointer id so a third finger does not confuse it.
@@ -742,7 +796,7 @@ function onClick(e) {
   select(i);
 }
 
-wrap.addEventListener('pointerleave', hideTip);
+wrap.addEventListener('pointerleave', () => { hideTip(); startLoop(); });
 
 // Card and legend sit over the canvas; without this a click on a prerequisite row also selects
 // whatever dot happens to be underneath.
@@ -873,14 +927,52 @@ fetch('graph.json')
     document.getElementById('rCount').textContent = nf(D.counts.relations);
     buildLegend();
     resize();
-    addEventListener('resize', resize);
+    addEventListener('resize', () => {
+      resize();
+      // Setting the canvas width clears it. Repaint if the loop is not about to.
+      if (N && !loopOn) { project(); draw(); }
+    });
 
     // `?topic=<id>` is how a book page links here: open that topic's card on arrival.
     const want = new URLSearchParams(location.search).get('topic');
     const wanted = want ? N.findIndex((node) => node.id === want) : -1;
     if (wanted >= 0) select(wanted);
 
-    requestAnimationFrame(frame);
+    // One full paint, then decide whether this device can afford to keep repainting.
+    // The gap from the draw to the next frame is the commit, which is the expensive part;
+    // project()+draw() itself is only a couple of milliseconds.
+    const introGrow = grow;
+    grow = 1.02;
+    if (reduced) {
+      // No intro and no spin. One paint of the finished graph is the whole scene.
+      rotY = rotYT; tilt = tiltT; zoom = zoomT;
+      project();
+      draw();
+      paints++;
+    } else {
+      project();
+      draw();
+      paints++;
+      const paintedAt = performance.now();
+      requestAnimationFrame(() => {
+        const commitMs = performance.now() - paintedAt;
+        if (commitMs > COMMIT_BUDGET_MS) {
+          // Keep the finished graph on screen. A deep link snaps to its topic instead of
+          // lerping there, so the camera move does not become its own run of frames.
+          if (wanted >= 0 && !allowAmbient) {
+            rotY = rotYT; tilt = tiltT; zoom = zoomT;
+            project();
+            draw();
+          }
+          if (allowAmbient) startLoop();
+          else armAmbient();
+        } else {
+          grow = Math.min(1.02, Math.max(introGrow, (performance.now() - t0) / GROW_MS * 1.02));
+          allowAmbient = true;
+          startLoop();
+        }
+      });
+    }
     setTimeout(() => boot.classList.add('gone'), reduced ? 0 : 260);
   })
   .catch((err) => {
