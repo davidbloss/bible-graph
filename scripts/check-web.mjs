@@ -96,6 +96,23 @@ for (const code of LIVE_BOOKS) {
     for (const n of portals) assert.ok(known.has(n.bk), `${n.id}: unknown book ${n.bk}`);
   });
 
+  check(`${slug}: the page itself carries an h1, every topic once, and parseable JSON-LD`, () => {
+    const html = bookPage(book);
+    assert.equal((html.match(/<h1[ >]/g) || []).length, 1, 'expected exactly one h1');
+    assert.ok(html.includes(`<h1>${book.book.name}<span class="rp">.</span></h1>`), 'h1 does not carry the book name');
+    const anchors = [...html.matchAll(/<li class="topic" id="topic-([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual([...anchors].sort(), core.map((n) => n.id).sort(), 'static topic list differs from the core topics');
+    assert.equal(new Set(anchors).size, anchors.length, 'a topic anchor repeats');
+    for (const n of core) assert.ok(html.includes(`href="?topic=${encodeURIComponent(n.id)}"`), `${n.id}: no ?topic= link`);
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+    const page = blocks.find((b) => b['@type'] === 'WebPage');
+    assert.ok(page, 'no WebPage JSON-LD');
+    assert.equal(page.license, 'https://creativecommons.org/licenses/by-sa/4.0/');
+    assert.equal(page.mainEntity['@type'], 'ItemList');
+    assert.equal(page.mainEntity.numberOfItems, core.length);
+    assert.equal(page.mainEntity.itemListElement.length, core.length);
+  });
+
   check(`${slug}: committed files match a fresh build`, () => {
     const onDisk = readFileSync(join(root, 'web', slug, 'graph.json'), 'utf8');
     assert.equal(onDisk, JSON.stringify(book) + '\n', 'web/graph.json is stale: run npm run build:web');
@@ -124,7 +141,8 @@ check('home page books menu lists every live book', () => {
 
 check('a book page menu marks that book and links to the others', () => {
   const html = bookPage(buildBookPayload('GEN', data));
-  assert.equal((html.match(/<a href="/g) || []).length, LIVE_BOOKS.length);
+  const menu = html.slice(html.indexOf('<nav id="books-menu"'), html.indexOf('</nav>'));
+  assert.equal((menu.match(/<a href="/g) || []).length, LIVE_BOOKS.length);
   assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
   assert.ok(html.includes('href="../genesis/" aria-current="page">Genesis</a>'));
   assert.ok(html.includes('href="../revelation/">Revelation</a>'));

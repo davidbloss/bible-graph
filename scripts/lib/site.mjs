@@ -61,8 +61,16 @@ export function datasetJsonLd() {
   };
 }
 
-export function webPageJsonLd({ name, description, url }) {
-  return { '@context': 'https://schema.org', '@type': 'WebPage', name, url, description };
+export function webPageJsonLd({ name, description, url, license, mainEntity }) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name,
+    url,
+    description,
+    ...(license ? { license } : {}),
+    ...(mainEntity ? { mainEntity } : {}),
+  };
 }
 
 export function robotsTxt() {
