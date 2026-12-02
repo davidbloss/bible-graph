@@ -32,6 +32,7 @@ export const slugOf = (code) => {
 // Books that have a generated page. A cross-book link to any other book falls back to the
 // whole-canon explorer (`../?topic=`), so adding a book here is the only step that turns its
 // portals from fallbacks into real links. Each live book also needs an entry in book-sections.mjs.
+// The Books menu (scripts/lib/books-nav.mjs) is generated from this list.
 export const LIVE_BOOKS = [
   'GEN', 'EXO', 'LEV', 'NUM', 'DEU', 'JOS', 'JDG', 'RUT', '1SA', '2SA', '1KI', '2KI', '1CH', '2CH', 'EZR', 'NEH', 'EST',
   'JOB', 'PSA', 'PRO', 'ECC', 'SNG', 'ISA', 'JER', 'LAM', 'EZK', 'DAN',

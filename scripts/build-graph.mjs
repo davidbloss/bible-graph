@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { buildPayload, GROUPS, RELATION_KINDS } from './lib/graph-payload.mjs';
 import { buildBookPayload } from './lib/book-payload.mjs';
 import { bookPage } from './lib/book-page.mjs';
+import { withBooksMenu } from './lib/books-nav.mjs';
 import { LIVE_BOOKS, slugOf } from './lib/books.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,4 +46,14 @@ for (const code of LIVE_BOOKS) {
   writeFileSync(join(dir, 'index.html'), bookPage(book));
   const c = book.counts;
   console.log(`${slugOf(code)}/  ${(Buffer.byteLength(JSON.stringify(book)) / 1024).toFixed(0)} KB  ${c.topics} topics, ${c.portals} portals, ${c.edges} prerequisite edges, ${c.relations} relations (${c.outbound} cross-book)`);
+}
+
+// The home page is hand-written apart from the book list, which is the same generator the book
+// pages use. Only the marked region is replaced, so the inline explorer script is left alone.
+const indexPath = join(root, 'web', 'index.html');
+const indexHtml = readFileSync(indexPath, 'utf8');
+const nextIndex = withBooksMenu(indexHtml);
+if (nextIndex !== indexHtml) {
+  writeFileSync(indexPath, nextIndex);
+  console.log('index.html  books menu updated');
 }
