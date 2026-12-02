@@ -46,8 +46,8 @@ body{background:var(--bg); color:var(--ink); overflow:hidden;
 .lane rect.bg{fill:rgba(255,255,255,.018); stroke:rgba(130,145,190,.14)}
 .lane .accent{stroke-width:3; stroke-linecap:round}
 .lane .lt{fill:#EDEFF7; font-weight:700; font-size:15px}
-.lane .lr{fill:#646C84; font-size:12px}
-.lane .ln{fill:#646C84; font-size:12px; text-anchor:end}
+.lane .lr{fill:var(--faint); font-size:12px}
+.lane .ln{fill:var(--faint); font-size:12px; text-anchor:end}
 .bkhead text{fill:#98A0B8; font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase}
 .bkhead a text{fill:#D9A441}
 .bkhead a:hover text{text-decoration:underline}

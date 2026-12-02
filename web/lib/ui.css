@@ -3,7 +3,7 @@
    each page. */
 :root{
   --bg:#0A0C14; --panel:rgba(14,17,28,.78); --stroke:rgba(130,145,190,.16);
-  --ink:#EDEFF7; --mut:#98A0B8; --faint:#646C84; --gold:#D9A441; --red:#E23C32;
+  --ink:#EDEFF7; --mut:#98A0B8; --faint:#7A829A; --gold:#D9A441; --red:#E23C32;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
