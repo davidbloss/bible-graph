@@ -24,7 +24,11 @@
   background:radial-gradient(110% 85% at 50% 118%, rgba(90,70,40,.20), transparent 55%), var(--bg);
 }
 #wrap.drag{cursor:grabbing}
-#cv{position:absolute; inset:0; display:block; touch-action:none}
+/* width/height, not just inset: a canvas is a replaced element, so an auto
+   size follows the bitmap (300x150 until the script measures the box) and
+   ignores the stretch. 100% fills #wrap on desktop. The narrow-column rules
+   set an explicit width and height and override this. */
+#cv{position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none}
 
 #logo{position:absolute; top:26px; left:34px; z-index:6}
 #logo svg{display:block; height:22px; width:auto; fill:var(--ink)}
@@ -96,6 +100,7 @@ h1 .rp{color:var(--gold)}
 </style>
 <link rel="stylesheet" href="lib/books-menu.css">
 <script src="lib/books-menu.js" defer></script>
+<script type="module" src="lib/fit-text.js"></script>
 </head>
 <body>
 <div id="wrap">
@@ -280,6 +285,17 @@ let preEdges = [], relEdges = [];
 let directPre = [], directNext = [], relOut = [], relIn = [], relTouch = [];
 let P = null, order = null;
 let VW = 0, VH = 0, dpr = 1;
+// Padding inside the canvas. The bottom limit sits this far above the legend
+// when the legend covers the canvas, and this far inside the canvas edge when
+// it does not (the narrow column, where #cv already ends at the legend).
+const FIT_PAD = 16;
+let cvLeft = 0, cvTop = 0;
+const cam = {
+  sc: 0.4, cx: 0, cy: 0, bottom: 0, fitted: false,
+  fitTilt: 0, fitW: 0, fitH: 0,
+};
+// Rotation-invariant samples of each node, filled once the payload arrives.
+let RAD = null, YC = null, DOT = null;
 
 let rotY = 0.6, tilt = -0.1, zoom = 1;
 let rotYT = rotY, tiltT = tilt, zoomT = 1;
@@ -367,27 +383,138 @@ function collapseRefs(refs) {
 
 // ---------------------------------------------------------------- layout
 
+// The bitmap tracks #cv's CSS box. Inline width/height are not set: the
+// stylesheet owns the box, including the narrow right-hand column.
 function resize() {
   dpr = Math.min(devicePixelRatio || 1, 2);
-  VW = wrap.clientWidth;
-  VH = wrap.clientHeight;
-  cv.width = Math.round(VW * dpr);
-  cv.height = Math.round(VH * dpr);
-  cv.style.width = VW + 'px';
-  cv.style.height = VH + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  VW = cv.clientWidth;
+  VH = cv.clientHeight;
+  const rect = cv.getBoundingClientRect();
+  cvLeft = rect.left;
+  cvTop = rect.top;
+  if (VW >= 2 && VH >= 2) {
+    const bw = Math.max(1, Math.round(VW * dpr));
+    const bh = Math.max(1, Math.round(VH * dpr));
+    if (cv.width !== bw || cv.height !== bh) {
+      cv.width = bw;
+      cv.height = bh;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  cam.fitted = false;
+}
+
+// Where the lowest node pixel is allowed to sit. A short wide window (the
+// 844x390 landscape rule) keeps the full canvas: its legend is a tall panel
+// on the right, and clearing that top would collapse the graph. Everywhere
+// else, a legend that actually covers the canvas pulls the limit up to its
+// top edge. When the canvas already ends at the legend, the rects do not
+// overlap and the limit stays the canvas edge.
+function frameBottom() {
+  let limit = VH - FIT_PAD;
+  if (matchMedia('(min-width: 721px) and (max-height: 480px)').matches) return limit;
+  const legend = document.getElementById('legend');
+  if (!legend) return limit;
+  const cr = cv.getBoundingClientRect();
+  const lr = legend.getBoundingClientRect();
+  const overlaps = lr.width > 1 && lr.height > 1
+    && lr.bottom > cr.top + 0.5 && lr.top < cr.bottom - 0.5
+    && lr.right > cr.left + 0.5 && lr.left < cr.right - 0.5;
+  if (!overlaps) return limit;
+  const topIn = lr.top - cr.top;
+  if (topIn < VH) limit = Math.min(limit, topIn - FIT_PAD);
+  return Math.max(FIT_PAD + 32, limit);
+}
+
+// Extents of every node over a full yaw turn, including the dot radius, at
+// this scale and tilt. Yaw is what the idle spin changes, so a fit made from
+// these extents still holds while the graph rotates.
+function cloudBounds(sc, tiltNow) {
+  const ct = Math.cos(tiltNow), st = Math.sin(tiltNow);
+  const samples = 12;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < N.length; i++) {
+    const rad = RAD[i], y = YC[i], dot = DOT[i];
+    for (let a = 0; a < samples; a++) {
+      const ang = a * Math.PI * 2 / samples;
+      const xr = rad * Math.cos(ang), zr = rad * Math.sin(ang);
+      const y2 = y * ct - zr * st, z2 = y * st + zr * ct;
+      const denom = FOV + z2 * sc * 1.6;
+      if (denom <= FOV * 0.2) continue;
+      const pf = FOV / denom;
+      const rr = dot * pf;
+      const sx = xr * sc * pf, sy = -y2 * sc * pf;
+      if (sx - rr < minX) minX = sx - rr;
+      if (sx + rr > maxX) maxX = sx + rr;
+      if (sy - rr < minY) minY = sy - rr;
+      if (sy + rr > maxY) maxY = sy + rr;
+    }
+  }
+  return { minX, maxX, minY, maxY, w: maxX - minX, h: maxY - minY };
+}
+
+function fitProjection() {
+  if (!N || VW < 2 || VH < 2) return;
+  // 844x390 uses the short-window layout from before this change: same scale
+  // and the same 52% anchor, so that landscape stays put. The legend there is
+  // a tall panel on the right, not a band under the graph.
+  if (matchMedia('(min-width: 721px) and (max-height: 480px)').matches) {
+    cam.sc = Math.min(VW / 1500, VH / 1780);
+    cam.cx = VW * 0.52;
+    cam.cy = VH * 0.52;
+    cam.bottom = VH - FIT_PAD;
+    cam.fitted = true;
+    cam.fitTilt = tilt;
+    cam.fitW = VW;
+    cam.fitH = VH;
+    return;
+  }
+  if (!RAD) return;
+  const bottom = frameBottom();
+  const availW = Math.max(32, VW - FIT_PAD * 2);
+  const availH = Math.max(32, bottom - FIT_PAD);
+  const fits = (box) => Number.isFinite(box.w) && box.w <= availW - 4 && box.h <= availH - 4;
+  let lo = 0.02, hi = 6, best = lo;
+  for (let s = 0; s < 16; s++) {
+    const mid = (lo + hi) / 2;
+    if (fits(cloudBounds(mid, tilt))) { best = mid; lo = mid; }
+    else hi = mid;
+  }
+  let sc = best;
+  let box = cloudBounds(sc, tilt);
+  for (let i = 0; i < 5 && !fits(box); i++) {
+    const factor = Math.min((availW - 4) / box.w, (availH - 4) / box.h);
+    if (!Number.isFinite(factor) || factor <= 0) break;
+    sc *= factor * 0.995;
+    box = cloudBounds(sc, tilt);
+  }
+  cam.sc = Math.max(0.01, sc);
+  cam.cx = FIT_PAD + (availW - box.w) / 2 - box.minX;
+  cam.cy = FIT_PAD + (availH - box.h) / 2 - box.minY;
+  cam.bottom = bottom;
+  cam.fitted = true;
+  cam.fitTilt = tilt;
+  cam.fitW = VW;
+  cam.fitH = VH;
 }
 
 // Spins the model about y, then tilts it, then divides by depth. Positions land in a Float32Array
 // holding screen x, screen y and the perspective factor, which doubles as the depth sort key.
+// x and y are CSS pixels inside #cv, not the wrap.
 function project() {
-  const cy = Math.cos(rotY), sy = Math.sin(rotY);
+  if (!N || VW < 2 || VH < 2) return;
+  const tiltSettled = !dragging && Math.abs(tilt - tiltT) < 1e-3;
+  if (!cam.fitted || Math.abs(cam.fitW - VW) > 0.5 || Math.abs(cam.fitH - VH) > 0.5
+      || (tiltSettled && Math.abs(cam.fitTilt - tilt) > 0.03)) {
+    fitProjection();
+  }
+  const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
   const ct = Math.cos(tilt), st = Math.sin(tilt);
-  const cx = VW * 0.52, cyy = VH * 0.52;
-  const sc = Math.min(VW / 1500, VH / 1780) * zoom;
+  const sc = cam.sc * zoom;
+  const cx = cam.cx, cyy = cam.cy;
   for (let i = 0; i < N.length; i++) {
     const n = N[i];
-    const x = n.x * cy + n.z * sy, z = -n.x * sy + n.z * cy, y = n.y - H / 2;
+    const x = n.x * cosY + n.z * sinY, z = -n.x * sinY + n.z * cosY, y = n.y - H / 2;
     const y2 = y * ct - z * st, z2 = y * st + z * ct;
     const pf = FOV / (FOV + z2 * sc * 1.6);
     P[i * 3] = cx + x * sc * pf;
@@ -761,6 +888,20 @@ function renderCard(i) {
   // Relations render both directions, so the label differs from the prerequisite lists. Rebuild
   // those two rows here rather than threading a direction flag through renderRow.
   hydratePassages();
+  notifyPanel();
+}
+
+// The topic card is the side panel. Website Ops' fitter listens for this, and
+// fit-text.js is also called directly so a missed listener still refits.
+function refitText() {
+  try {
+    if (typeof window.bgFitText === 'function') window.bgFitText();
+    else window.__bgFitPending = true;
+  } catch { /* the page still renders if the fitter is absent */ }
+}
+function notifyPanel() {
+  window.dispatchEvent(new CustomEvent('bg:panel-updated'));
+  refitText();
 }
 
 function hydratePassages() {
@@ -825,7 +966,21 @@ function goTo(i) {
 
 // ---------------------------------------------------------------- pointer
 
+// Client coordinates minus the canvas origin. pick() itself stays in CSS pixels
+// inside #cv, which is where project() writes.
+function canvasPoint(e) {
+  const r = cv.getBoundingClientRect();
+  cvLeft = r.left;
+  cvTop = r.top;
+  return [e.clientX - r.left, e.clientY - r.top];
+}
+function overCanvas(e) {
+  const [x, y] = canvasPoint(e);
+  return x >= 0 && y >= 0 && x <= VW && y <= VH;
+}
+
 wrap.addEventListener('pointerdown', (e) => {
+  if (!overCanvas(e)) return;
   dragging = true; moved = false;
   lx = e.clientX; ly = e.clientY;
   wrap.setPointerCapture(e.pointerId);
@@ -843,6 +998,8 @@ wrap.addEventListener('pointermove', (e) => {
     lx = e.clientX; ly = e.clientY;
     idleUntil = performance.now() + 2600;
     hideTip();
+  } else if (!overCanvas(e)) {
+    hideTip();
   } else {
     idleUntil = performance.now() + 2600;
     onHover(e);
@@ -856,12 +1013,16 @@ const endDrag = (e) => {
   wrap.classList.remove('drag');
   try { wrap.releasePointerCapture(e.pointerId); } catch {}
   idleUntil = performance.now() + 1800;
+  // A drag can change the tilt. Refit once it is released so the spin that
+  // follows still keeps the bottom nodes inside the frame.
+  cam.fitted = false;
   if (!moved) onClick(e);
 };
 wrap.addEventListener('pointerup', endDrag);
 wrap.addEventListener('pointercancel', endDrag);
 
 wrap.addEventListener('wheel', (e) => {
+  if (!overCanvas(e)) return;
   e.preventDefault();
   zoomT = zoom = Math.max(0.5, Math.min(4, zoom * Math.exp(-e.deltaY * 0.0016)));
   idleUntil = performance.now() + 2600;
@@ -887,7 +1048,8 @@ wrap.addEventListener('pointerup', dropTouch);
 wrap.addEventListener('pointercancel', dropTouch);
 
 function onHover(e) {
-  const i = pick(e.clientX, e.clientY);
+  const [x, y] = canvasPoint(e);
+  const i = pick(x, y);
   if (i === hover) return;
   hover = i;
   if (i < 0) { hideTip(); return; }
@@ -899,10 +1061,12 @@ function onHover(e) {
   tip.classList.add('on');
   placeTip(e.clientX, e.clientY);
 }
-function placeTip(x, y) {
+function placeTip(clientX, clientY) {
+  const wr = wrap.getBoundingClientRect();
+  const x = clientX - wr.left, y = clientY - wr.top;
   const r = tip.getBoundingClientRect();
-  const left = x + 16 + r.width > VW ? x - 16 - r.width : x + 16;
-  const top = Math.min(VH - r.height - 8, y + 16);
+  const left = x + 16 + r.width > wr.width ? x - 16 - r.width : x + 16;
+  const top = Math.min(wr.height - r.height - 8, y + 16);
   tip.style.left = Math.max(8, left) + 'px';
   tip.style.top = Math.max(8, top) + 'px';
 }
@@ -912,7 +1076,9 @@ function hideTip() {
 }
 
 function onClick(e) {
-  const i = pick(e.clientX, e.clientY);
+  const [x, y] = canvasPoint(e);
+  if (x < 0 || y < 0 || x > VW || y > VH) return;
+  const i = pick(x, y);
   // Clicking empty space closes and drops the history; clicking a dot keeps it so the Back button
   // still walks back through the prerequisite chain you were following.
   if (i < 0) { hist = []; select(-1); return; }
@@ -1183,6 +1349,26 @@ const wireToggle = (el, set) => {
 wireToggle(tgPre, (v) => { showPre = v; });
 wireToggle(tgRel, (v) => { showRel = v; });
 
+// Refit when the canvas box changes (the narrow column, rotation, the window)
+// and when the legend grows over the desktop canvas. One frame batches the
+// notifications so a single resize does not measure twice.
+let resizeQueued = false;
+function queueResize() {
+  if (resizeQueued) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => {
+    resizeQueued = false;
+    resize();
+    if (N && VW >= 2 && VH >= 2) { project(); draw(); }
+  });
+}
+if (typeof ResizeObserver === 'function') {
+  const ro = new ResizeObserver(() => queueResize());
+  ro.observe(cv);
+  ro.observe(document.getElementById('legend'));
+}
+addEventListener('resize', queueResize);
+
 // ---------------------------------------------------------------- kjv
 
 function fetchVerses() {
@@ -1255,16 +1441,21 @@ fetch('graph.json')
     vis = new Uint8Array(N.length);
     syncVis();
 
+    RAD = new Float64Array(n);
+    YC = new Float64Array(n);
+    DOT = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      RAD[i] = Math.hypot(N[i].x, N[i].z);
+      YC[i] = N[i].y - H / 2;
+      DOT[i] = 2.3 + Math.sqrt(N[i].c) * 7.5;
+    }
+
     document.getElementById('nCount').textContent = nf(D.counts.topics);
     document.getElementById('eCount').textContent = nf(D.counts.edges);
     document.getElementById('rCount').textContent = nf(D.counts.relations);
+    refitText();
     buildLegend();
     resize();
-    addEventListener('resize', () => {
-      resize();
-      // Setting the canvas width clears it. Repaint if the loop is not about to.
-      if (N && !loopOn) { project(); draw(); }
-    });
 
     // `?topic=<id>` is how a book page links here: open that topic's card on arrival.
     const want = new URLSearchParams(location.search).get('topic');
@@ -1326,6 +1517,34 @@ fetch('graph.json')
       cardText: () => card.innerText,
       get zoom() { return zoom; },
       get spin() { return spin; },
+      get grow() { return grow; },
+      frame() {
+        return {
+          w: VW, h: VH, dpr, sc: cam.sc, cx: cam.cx, cy: cam.cy, bottom: cam.bottom,
+          originX: cvLeft, originY: cvTop,
+        };
+      },
+      point(i) { return { x: P[i * 3], y: P[i * 3 + 1], r: nodeR(i) }; },
+      extents() {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, shown = 0;
+        for (let i = 0; i < N.length; i++) {
+          if (!vis[i] || N[i].y / H > grow) continue;
+          const x = P[i * 3], y = P[i * 3 + 1], r = nodeR(i);
+          if (x - r < minX) minX = x - r;
+          if (x + r > maxX) maxX = x + r;
+          if (y - r < minY) minY = y - r;
+          if (y + r > maxY) maxY = y + r;
+          shown++;
+        }
+        return { minX, maxX, minY, maxY, n: shown };
+      },
+      setCamera(o = {}) {
+        if (o.rotY != null) { rotY = o.rotY; rotYT = o.rotY; }
+        if (o.tilt != null) { tilt = o.tilt; tiltT = o.tilt; cam.fitted = false; }
+        if (o.zoom != null) { zoom = o.zoom; zoomT = o.zoom; }
+        project();
+        draw();
+      },
       get frames() { return frames; },
       get paints() { return paints; },
       get selected() { return selected; },
