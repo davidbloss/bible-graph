@@ -133,13 +133,15 @@ h1 .rp{color:var(--gold)}
 <script src="${asset('lib/books-menu.js')}" defer></script>
 </head>
 <body>
-  <div class="logo">bible-taxonomy<span class="sub">Genesis to Revelation</span></div>
+  <header class="logo">bible-taxonomy<span class="sub">Genesis to Revelation</span></header>
+  <main>
   <h1>Page not found<span class="rp">.</span></h1>
   <p class="kicker">That address is not a page on this site.</p>
   <div id="ctas">
     <a class="btn" href="/bible-graph/">Every story in the Bible</a>
     ${booksButtonHtml()}
   </div>
+  </main>
   ${booksMenuHtml({ prefix: '/bible-graph/' })}
 </body>
 </html>

@@ -133,11 +133,11 @@ function start(D) {
     <main id="stage">
       <svg id="map" role="group" aria-label="${esc(D.book.name)} topic map"></svg>
       <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button><button id="zfit" aria-label="Fit to width" title="Fit to width">&#x2922;</button></div>
-      <div id="tip" role="tooltip"><div class="tmeta"><span class="sw"></span><span class="ts"></span></div><div class="ttl"></div><div class="tq"></div></div>
-      <aside id="card" role="dialog" aria-label="Topic detail">
+      <div id="tip" aria-hidden="true"><div class="tmeta"><span class="sw"></span><span class="ts"></span></div><div class="ttl"></div><div class="tq"></div></div>
+      <div id="card" role="dialog" aria-label="Topic detail">
         <div class="cbar"><button class="back" disabled>Back</button><span class="sp"></span><button class="close">Close</button></div>
         <div class="cbody"></div>
-      </aside>
+      </div>
     </main>`;
 
   const stage = document.getElementById('stage');
@@ -238,7 +238,11 @@ function start(D) {
   // least 44px tall at the readable scale. On a fine pointer it stays 34 tall, as before.
   const hitEls = [];
   const nodeEls = N.map((n, i) => {
-    const g = el('g', { class: 'node', tabindex: 0, role: 'button', transform: `translate(${n.x},${n.y})`, 'aria-label': `${n.t}${n.p ? `, ${bookName(n.bk)}` : ''}` }, nodeLayer);
+    const visible = clip(n.t, LABEL_CHARS);
+    const suffix = n.p ? `, ${bookName(n.bk)}` : '';
+    // Accessible name must include the visible label, including a trailing ellipsis when the title is clipped.
+    const ariaLabel = visible === n.t ? `${n.t}${suffix}` : `${visible} ${n.t}${suffix}`;
+    const g = el('g', { class: 'node', tabindex: 0, role: 'button', transform: `translate(${n.x},${n.y})`, 'aria-label': ariaLabel }, nodeLayer);
     hitEls.push(el('rect', { class: 'hit', x: -12, y: -17, width: D.cell.w - 6, height: 34 }, g));
     el('circle', { class: 'rim', r: n.p ? 6.5 : 8 }, g);
     el('circle', { class: 'ring', r: n.p ? 8 : 10 }, g);
@@ -430,7 +434,21 @@ function start(D) {
 
   // ---------------------------------------------------------------- selection
 
-  function select(i, { push = true } = {}) {
+  function topicUrl(id) {
+    const u = new URL(location.href);
+    if (id) u.searchParams.set('topic', id); else u.searchParams.delete('topic');
+    if (u.hash.startsWith('#topic-')) u.hash = '';
+    return u;
+  }
+  function setTopicUrl(id, mode) {
+    if (mode === 'none') return;
+    try {
+      const u = topicUrl(id);
+      if (mode === 'push') history.pushState({ topic: id }, '', u);
+      else history.replaceState({ topic: id }, '', u);
+    } catch { /* a sandboxed frame can refuse; the URL is a convenience */ }
+  }
+  function select(i, { push = true, history: urlMode } = {}) {
     if (i === state.selected) return;
     if (push && state.selected >= 0 && i >= 0) state.hist.push(state.selected);
     state.selected = i;
@@ -445,8 +463,10 @@ function start(D) {
       card.classList.remove('on');
     }
     refresh();
-    setParam('topic', i >= 0 ? N[i].id : null);
+    if (urlMode === undefined) urlMode = i >= 0 ? 'push' : 'replace';
+    setTopicUrl(i >= 0 ? N[i].id : null, urlMode);
   }
+  // Colour still writes ?color= with replaceState, so it does not push a topic history entry.
   function setParam(key, value) {
     try {
       const u = new URL(location.href);
@@ -463,7 +483,7 @@ function start(D) {
   const clearSelection = () => { state.hist = []; select(-1); };
   backBtn.addEventListener('click', () => {
     const prev = state.hist.pop();
-    if (prev !== undefined) select(prev, { push: false });
+    if (prev !== undefined) select(prev, { push: false, history: 'replace' });
   });
   card.querySelector('.close').addEventListener('click', clearSelection);
   cbody.addEventListener('click', (e) => {
@@ -697,7 +717,18 @@ function start(D) {
   const hashTopic = location.hash.startsWith('#topic-') ? decodeURIComponent(location.hash.slice('#topic-'.length)) : null;
   const want = new URLSearchParams(location.search).get('topic') ?? hashTopic;
   const wanted = want ? N.findIndex((n) => n.id === want) : -1;
-  if (wanted >= 0) select(wanted);
+  if (wanted >= 0) select(wanted, { history: 'replace' });
+
+  window.addEventListener('popstate', () => {
+    const want = new URLSearchParams(location.search).get('topic');
+    const i = want ? N.findIndex((n) => n.id === want) : -1;
+    if (i < 0) state.hist = [];
+    else {
+      const idx = state.hist.lastIndexOf(i);
+      if (idx >= 0) state.hist = state.hist.slice(0, idx);
+    }
+    select(i, { push: false, history: 'none' });
+  });
 
   // Opt in with ?debug=1 to drive the page from a test without reaching into module scope.
   if (location.search.includes('debug')) {
