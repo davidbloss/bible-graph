@@ -151,6 +151,10 @@ const card = document.getElementById('card');
 const cbody = card.querySelector('.cbody');
 const backBtn = card.querySelector('.back');
 const closeBtn = card.querySelector('.close');
+// The card is invisible until a topic is chosen. Keep it out of the tab order until then.
+card.inert = true;
+card.setAttribute('aria-hidden', 'true');
+card.tabIndex = -1;
 const chipsEl = document.getElementById('chips');
 const tgPre = document.getElementById('tgPre');
 const tgRel = document.getElementById('tgRel');
@@ -175,6 +179,8 @@ function syncVis() {
   for (let i = 0; i < N.length; i++) vis[i] = active.has(N[i].g) ? 1 : 0;
 }
 let selected = -1, hover = -1, hist = [];
+// The list option (or the search field) to return to when Escape closes the card.
+let topicRestore = null;
 let showPre = true, showRel = true;
 let lineage = { nodes: new Set(), edges: new Set() };
 let lineageMs = 0, frames = 0, paints = 0;
@@ -551,7 +557,7 @@ function renderCard(i) {
   cbody.innerHTML = `
     <div class="cmeta"><span class="sw" style="background:${n.col}"></span>
       <span>${esc(n.ty.replace(/_/g, ' ').toLowerCase())} &middot; ${esc(BOOKNAME(n.bk))}</span></div>
-    <div class="ctl">${esc(n.t)}</div>
+    <div class="ctl" id="cardTitle">${esc(n.t)}</div>
     <div class="cd">${esc(n.d)}</div>
     ${D.books[n.k].live ? `<a class="openmap" href="${D.books[n.k].slug}/?topic=${encodeURIComponent(n.id)}">Open the ${esc(BOOKNAME(n.bk))} map &rarr;</a>` : ''}
 
@@ -581,6 +587,7 @@ function renderCard(i) {
 
   cbody.scrollTop = 0;
   backBtn.disabled = hist.length === 0;
+  card.setAttribute('aria-labelledby', 'cardTitle');
 
   // Relations render both directions, so the label differs from the prerequisite lists. Rebuild
   // those two rows here rather than threading a direction flag through renderRow.
@@ -608,17 +615,29 @@ function hydratePassages() {
 
 // ---------------------------------------------------------------- selection
 
-function select(i) {
-  if (i === selected) return;
+// `source === 'keys'` is the topic list. A canvas tap should not pull focus out from under the pointer.
+function select(i, source) {
+  if (i === selected) {
+    if (source === 'keys' && i >= 0) card.focus();
+    return;
+  }
   if (selected >= 0) hist.push(selected);
   selected = i;
   lineage = buildLineage(i);
   if (i >= 0) {
+    card.inert = false;
+    card.removeAttribute('aria-hidden');
     renderCard(i);
     card.classList.add('on');
     focusNode(i);
+    if (source === 'keys') {
+      card.focus();
+      announce('Opened ' + N[i].t);
+    }
   } else {
     card.classList.remove('on');
+    card.inert = true;
+    card.setAttribute('aria-hidden', 'true');
     backBtn.disabled = true;
   }
 }
@@ -743,7 +762,216 @@ cbody.addEventListener('click', (e) => {
   if (btn) goTo(+btn.dataset.go);
 });
 backBtn.addEventListener('click', goBack);
-closeBtn.addEventListener('click', () => { hist = []; select(-1); });
+closeBtn.addEventListener('click', () => {
+  const restore = topicRestore;
+  hist = [];
+  select(-1);
+  if (restore && restore.isConnected) restore.focus();
+});
+
+// ---------------------------------------------------------------- topic finder
+// The canvas dots are not focusable. This list opens the same card a tap does.
+// It is built into the legend (not the header) so it stays clear of the books menu button.
+
+const TOPIC_MATCHES = 40;
+
+function announce(text) {
+  const live = document.getElementById('topicLive');
+  if (!live) return;
+  live.textContent = '';
+  queueMicrotask(() => { live.textContent = text; });
+}
+
+function mountTopicFinder() {
+  if (document.getElementById('topicFind')) return;
+  const legend = document.getElementById('legend');
+  const box = document.createElement('div');
+  box.id = 'topicFind';
+  box.style.cssText = 'margin-top:12px;padding-top:12px;border-top:1px solid var(--stroke)';
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'topicFindBtn';
+  btn.className = 'chip';
+  btn.textContent = 'Find a topic';
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', 'topicFindPanel');
+  btn.style.cssText = 'font:inherit;color:inherit';
+
+  const panel = document.createElement('div');
+  panel.id = 'topicFindPanel';
+  panel.hidden = true;
+
+  const label = document.createElement('label');
+  label.className = 'lg-title';
+  label.htmlFor = 'topicFindQ';
+  label.textContent = 'Search topics';
+  label.style.cssText = 'display:block;margin-top:10px';
+
+  const q = document.createElement('input');
+  q.id = 'topicFindQ';
+  q.type = 'search';
+  q.autocomplete = 'off';
+  q.placeholder = 'Type a name';
+  q.setAttribute('aria-autocomplete', 'list');
+  q.setAttribute('aria-controls', 'topicFindList');
+  q.setAttribute('aria-expanded', 'false');
+  q.style.cssText = 'display:block;width:100%;margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.04);color:inherit;font:inherit;font-size:13px';
+
+  const list = document.createElement('div');
+  list.id = 'topicFindList';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', 'Topics');
+  list.style.cssText = 'display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:240px;overflow:auto';
+
+  panel.append(label, q, list);
+  box.append(btn, panel);
+  legend.append(box);
+
+  const live = document.createElement('div');
+  live.id = 'topicLive';
+  live.setAttribute('role', 'status');
+  live.setAttribute('aria-live', 'polite');
+  live.style.cssText = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0';
+  wrap.append(live);
+
+  const ranked = (query) => {
+    const needle = query.trim().toLowerCase();
+    const out = [];
+    for (let i = 0; i < N.length; i++) {
+      const title = N[i].t;
+      const book = BOOKNAME(N[i].bk);
+      if (!needle) { out.push(i); continue; }
+      const t = title.toLowerCase();
+      const b = book.toLowerCase();
+      const at = t.indexOf(needle);
+      const ab = b.indexOf(needle);
+      if (at < 0 && ab < 0) continue;
+      out.push(i);
+    }
+    out.sort((a, b) => {
+      if (needle) {
+        const ra = N[a].t.toLowerCase().startsWith(needle) ? 0 : 1;
+        const rb = N[b].t.toLowerCase().startsWith(needle) ? 0 : 1;
+        if (ra !== rb) return ra - rb;
+      }
+      return N[a].t.localeCompare(N[b].t, 'en');
+    });
+    return out;
+  };
+
+  const renderMatches = (query) => {
+    const all = ranked(query);
+    const shown = all.slice(0, TOPIC_MATCHES);
+    list.replaceChildren();
+    for (const i of shown) {
+      const n = N[i];
+      const opt = document.createElement('div');
+      opt.className = 'row';
+      opt.id = 'topicOpt' + i;
+      opt.dataset.i = String(i);
+      opt.setAttribute('role', 'option');
+      opt.tabIndex = -1;
+      opt.setAttribute('aria-selected', 'false');
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.style.background = n.col;
+      dot.setAttribute('aria-hidden', 'true');
+      const title = document.createElement('span');
+      title.className = 'rt';
+      title.textContent = n.t;
+      const meta = document.createElement('span');
+      meta.className = 'rr';
+      meta.textContent = BOOKNAME(n.bk);
+      opt.append(dot, title, meta);
+      opt.addEventListener('click', () => openFrom(opt));
+      list.append(opt);
+    }
+    const open = shown.length > 0 && !panel.hidden;
+    q.setAttribute('aria-expanded', String(open));
+    return { shown: shown.length, total: all.length };
+  };
+
+  const focusOpt = (opt) => {
+    if (!opt) return;
+    for (const el of list.querySelectorAll('[role="option"]')) {
+      el.tabIndex = -1;
+      el.setAttribute('aria-selected', 'false');
+    }
+    opt.tabIndex = 0;
+    opt.setAttribute('aria-selected', 'true');
+    opt.focus();
+  };
+
+  const openFrom = (opt) => {
+    topicRestore = opt;
+    select(+opt.dataset.i, 'keys');
+  };
+
+  const openPanel = () => {
+    panel.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    q.focus();
+    announce('Search ' + nf(N.length) + ' topics. Arrow down to browse.');
+  };
+  const closePanel = () => {
+    panel.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    q.setAttribute('aria-expanded', 'false');
+    q.value = '';
+    list.replaceChildren();
+    btn.focus();
+  };
+
+  btn.addEventListener('click', () => { if (panel.hidden) openPanel(); else closePanel(); });
+  // Enter and Space both toggle. preventDefault so the key does not also activate the button a second time.
+  btn.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    btn.click();
+  });
+
+  q.addEventListener('input', () => {
+    const { shown, total } = renderMatches(q.value);
+    if (!shown) announce('No matching topics');
+    else if (total > shown) announce('Showing ' + shown + ' of ' + total + ' topics');
+    else announce(shown + (shown === 1 ? ' topic' : ' topics'));
+  });
+  q.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    if (!list.children.length) {
+      const { shown, total } = renderMatches(q.value);
+      if (shown) announce(total > shown ? 'Showing ' + shown + ' of ' + total + ' topics' : shown + ' topics');
+    }
+    focusOpt(list.querySelector('[role="option"]'));
+  });
+  list.addEventListener('keydown', (e) => {
+    const opts = [...list.querySelectorAll('[role="option"]')];
+    const at = opts.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' && at >= 0 && at < opts.length - 1) { e.preventDefault(); focusOpt(opts[at + 1]); }
+    else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (at <= 0) q.focus();
+      else focusOpt(opts[at - 1]);
+    } else if (e.key === 'Home') { e.preventDefault(); focusOpt(opts[0]); }
+    else if (e.key === 'End') { e.preventDefault(); focusOpt(opts[opts.length - 1]); }
+    else if ((e.key === 'Enter' || e.key === ' ') && at >= 0) { e.preventDefault(); openFrom(opts[at]); }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (card.classList.contains('on')) {
+      e.preventDefault();
+      const restore = topicRestore && topicRestore.isConnected ? topicRestore : btn;
+      restore.focus();
+      hist = [];
+      select(-1);
+      return;
+    }
+    if (!panel.hidden) { e.preventDefault(); closePanel(); }
+  });
+}
 
 // ---------------------------------------------------------------- legend
 
@@ -767,6 +995,7 @@ function buildLegend() {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
     });
   }
+  mountTopicFinder();
 }
 const wireToggle = (el, set) => {
   const toggle = () => {
