@@ -18,6 +18,20 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='7' r='3' fill='%237FB77E'/%3E%3Ccircle cx='9' cy='17' r='2.6' fill='%23D9A441'/%3E%3Ccircle cx='23' cy='17' r='2.6' fill='%23C05746'/%3E%3Ccircle cx='16' cy='27' r='3.4' fill='%23E8C15A'/%3E%3Cpath d='M16 7 9 17M16 7l7 10M9 17h14M9 17l7 10M23 17l-7 10' stroke='%23566' stroke-width='1.4' fill='none'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="lib/ui.css">
 <style>
+/* Home-page layout. Design tokens stay in lib/ui.css.
+   Mobile split contract (max-width: 720px), for the canvas script to read:
+   --text-col  left column width (#head, #logo). clamp(min, 44%, max), % of #wrap.
+   --legend-h  fixed height of #legend (full width, bottom). Resolved px; does not grow.
+   --split-pad --split-gap --split-top  insets used to place #cv and #head.
+   #cv is the right column, ending above #legend. Size the drawing buffer from
+   #cv's box (clientWidth / clientHeight / getBoundingClientRect), not #wrap. */
+:root{
+  --text-col: clamp(136px, 44%, 220px);
+  --legend-h: 0px;
+  --split-gap: 10px;
+  --split-pad: 12px;
+  --split-top: 56px;
+}
 #wrap{
   position:relative; height:100vh; height:100dvh; min-height:560px; overflow:hidden;
   cursor:grab; user-select:none;
@@ -72,21 +86,56 @@ h1 .rp{color:var(--gold)}
   #head{width:min(360px,52vw)}
 }
 @media (max-width:720px){
-  #logo{top:18px; left:18px}
-  #head{left:18px; right:18px; width:auto; top:78px; transform:none}
-  .ctx,#ctas .lic{display:none}
-  #legend{left:18px; right:18px; bottom:18px; max-width:none; max-height:36vh; overflow-y:auto}
-  #hint{display:none}
-  #foot{display:none}
+  :root{
+    --legend-h: clamp(168px, 40dvh, 340px);
+  }
+  #logo{
+    top:10px; left:var(--split-pad);
+    width:var(--text-col); max-width:var(--text-col);
+  }
+  #logo svg{height:18px; max-width:100%}
+  #logo .sub{
+    font-size:9px; letter-spacing:.12em;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  #head{
+    left:var(--split-pad); right:auto;
+    top:var(--split-top); bottom:calc(var(--legend-h) + var(--split-pad));
+    width:var(--text-col); transform:none;
+    overflow:auto; overscroll-behavior:contain;
+    pointer-events:auto;
+  }
+  h1{
+    font-size:clamp(20px, 7.2vw, 32px);
+    overflow-wrap:break-word; word-wrap:break-word;
+  }
+  .kicker,.ctx,#ctas,#hint,#foot{display:none}
+  .counts{
+    margin-top:10px;
+    font-size:clamp(11px, 3.3vw, 13.5px);
+    overflow-wrap:break-word; word-wrap:break-word;
+  }
+  #cv{
+    inset:auto;
+    top:var(--split-top);
+    left:calc(var(--split-pad) + var(--text-col) + var(--split-gap));
+    right:auto;
+    bottom:auto;
+    /* Explicit sizes, not width:auto: a canvas is replaced, so auto uses the
+       bitmap's intrinsic size (the script sets width/height attributes from
+       #wrap, often at devicePixelRatio). !important wins over the script's
+       inline style.width/height so getBoundingClientRect matches this box. */
+    width:calc(100% - var(--split-pad) * 2 - var(--text-col) - var(--split-gap)) !important;
+    height:calc(100% - var(--split-top) - var(--legend-h) - var(--split-pad)) !important;
+  }
+  #legend{
+    left:var(--split-pad); right:var(--split-pad); bottom:var(--split-pad);
+    width:auto; max-width:none;
+    height:var(--legend-h); max-height:var(--legend-h);
+    overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain;
+  }
 }
 @media (max-width:720px),(max-height:600px){#wrap{min-height:0}}
-@media (max-width:720px) and (max-height:700px){
-  h1{font-size:34px}
-  .kicker{display:none}
-  .counts{font-size:13.5px}
-  #ctas{margin-top:12px}
-  #legend{max-height:30dvh}
-}
 @media (min-width:721px) and (max-height:480px){
   #head{top:64px; transform:none}
   h1{font-size:34px}
