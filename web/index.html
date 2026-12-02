@@ -427,6 +427,9 @@ function frame(now) {
 // ---------------------------------------------------------------- picking
 
 function pick(mx, my) {
+  // Pointer listeners are live while graph.json is still in flight. N is null until it
+  // resolves, and a move or a click in that window used to throw on N.length.
+  if (!N) return -1;
   let best = -1, bd = 20 * 20;
   for (let i = 0; i < N.length; i++) {
     if (!active.has(N[i].g)) continue;
